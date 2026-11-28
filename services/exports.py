@@ -7,7 +7,11 @@ def incident_text(data: dict) -> str:
            "IMPORTANT: AI-organized, unverified account. Human review required.","",
            "ORIGINAL NARRATIVE:",data.get("original_narrative", ""),"",
            "NEUTRAL SUMMARY:",data.get("incident_summary", "Not generated"),"",
-           "EVENTS:"]
+           "PRELIMINARY INCIDENT SEVERITY (NOT A LEGAL CLASSIFICATION):"]
+    a=data.get("incident_assessment",{})
+    lines += [f"Urgency: {a.get('severity_level','Undetermined')}",f"Basis: {a.get('severity_basis','Not supplied')}",
+              f"Injury status: {a.get('injury_status','Not specified')}",f"Immediate danger: {a.get('immediate_danger','Not specified')}",
+              "Cognizable status: NOT DETERMINED", "FIR registration decision: REQUIRES QUALIFIED REVIEW", "", "EVENTS:"]
     for i,e in enumerate(data.get("reported_events",[]),1):
         lines += [f"{i}. {e.get('event_description','')}",f"   Date/time: {e.get('date') or 'Not specified'} / {e.get('time') or 'Not specified'}",
                   f"   Location: {e.get('location') or 'Not specified'}",f"   Source excerpt: {e.get('source_excerpt') or 'Not supplied'}"]

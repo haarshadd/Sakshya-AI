@@ -1,9 +1,10 @@
 from __future__ import annotations
-import os, json
+import os, json, html
 from pathlib import Path
 import streamlit as st
 from dotenv import load_dotenv
-from services.sarvam import LANGUAGES, LLM_LANGUAGES, MODEL_ASR, MODEL_LLM, analyze_incident, transcribe_audio
+from services.sarvam import LANGUAGES, LLM_LANGUAGES, MODEL_ASR, MODEL_LLM, analyze_incident, transcribe_audio, compare_witness_statements
+from services.legal_reference import search_references, lookup_legacy_section
 from services.exports import incident_text, fir_text, full_json
 
 ROOT=Path(__file__).parent
@@ -30,6 +31,7 @@ def api_key():
 key=api_key()
 if "narrative" not in st.session_state: st.session_state.narrative=""
 if "report" not in st.session_state: st.session_state.report=None
+if "witness_comparison" not in st.session_state: st.session_state.witness_comparison=None
 if "transcript_language" not in st.session_state: st.session_state.transcript_language=None
 if "pending_transcript" in st.session_state:
     st.session_state.narrative = st.session_state.pop("pending_transcript")
@@ -117,6 +119,18 @@ if report:
     st.write(report.get("original_narrative",""))
     st.markdown("**Neutral incident summary**")
     st.info(report.get("incident_summary","Not generated"))
+    assessment=report.get("incident_assessment",{})
+    st.subheader("Preliminary incident severity & legal triage")
+    st.caption("This is a descriptive triage label based on the account, not a legal finding, offence classification or determination of guilt.")
+    sev=assessment.get("severity_level","Undetermined")
+    sev_color={"Critical":"#b91c1c","High":"#c2410c","Moderate":"#a16207","Low":"#166534"}.get(sev,"#475569")
+    st.markdown(f"<div style='border:1px solid {sev_color};border-left:6px solid {sev_color};border-radius:10px;padding:14px 16px;background:#111827'><b>PRELIMINARY SEVERITY: {sev.upper()}</b><br><span style='color:#cbd5e1'>{html.escape(str(assessment.get('severity_basis') or 'Insufficient information to assess severity.'))}</span></div>",unsafe_allow_html=True)
+    a1,a2,a3=st.columns(3)
+    a1.metric("Injury status",assessment.get("injury_status") or "Not specified")
+    a2.metric("Immediate danger",assessment.get("immediate_danger") or "Not specified")
+    a3.metric("Cognizable status","Not determined")
+    st.warning("FIR registration / cognizable classification is not determined by Sakshya AI. A qualified police/legal reviewer must assess the complete facts and applicable law.")
+    for issue in assessment.get("potential_legal_issues",[]): st.write("- "+str(issue))
     if report.get("translated_summary"): 
         with st.expander("English summary / translation"): st.write(report["translated_summary"])
     m1,m2,m3,m4=st.columns(4)
@@ -172,6 +186,90 @@ if report:
         st.download_button("Download draft FIR statement (.txt)",fir_text(report),file_name="sakshya_draft_fir_statement.txt",mime="text/plain",use_container_width=True)
         st.download_button("Download complete data (.json)",full_json(report),file_name="sakshya_incident_data.json",mime="application/json",use_container_width=True)
         st.caption("Exports are drafts and should be checked against the original narrative before use.")
+
+st.divider()
+st.header("4. Multi-witness comparison")
+st.write("Compare separate accounts of the same incident. Sakshya identifies shared points, differences, timeline conflicts and neutral follow-up questions. It never ranks witness credibility.")
+with st.expander("Add witness statements", expanded=False):
+    witness_texts={}
+    witness_languages={}
+    for idx in range(1,6):
+        with st.container(border=True):
+            name=st.text_input(f"Witness {idx} label",value=f"Witness {idx}",key=f"witness_name_{idx}")
+            witness_language=st.selectbox(f"Witness {idx} language",list(LANGUAGES.keys()),index=list(LANGUAGES.keys()).index("English"),key=f"witness_language_{idx}")
+            statement=st.text_area(f"Witness {idx} statement",height=110,key=f"witness_statement_{idx}",placeholder="Paste or type this witness's statement. Keep each witness separate.")
+            if statement.strip():
+                label=name.strip() or f"Witness {idx}"
+                if label in witness_texts: label=f"{label} ({idx})"
+                witness_texts[label]=statement.strip()
+                witness_languages[label]=witness_language
+    if st.button("Compare witness statements",type="primary",disabled=not active_key or len(witness_texts)<2):
+        try:
+            with st.spinner("Comparing statements with Sarvam AI…"):
+                st.session_state.witness_comparison=compare_witness_statements(witness_texts,active_key,witness_languages)
+            st.success("Comparison generated. Check every quote against the original statements.")
+        except Exception as e:
+            st.session_state.witness_comparison=None
+            st.error(f"Comparison failed: {type(e).__name__}: {e}")
+    if not active_key: st.caption("Enter your Sarvam API key to run a live comparison. No mock comparison is substituted.")
+    if len(witness_texts)<2: st.caption("At least two non-empty statements are required.")
+
+comparison=st.session_state.get("witness_comparison")
+if comparison:
+    st.subheader("Witness comparison results")
+    st.warning(comparison.get("limitations","Textual comparison only; human review required."))
+    if comparison.get("translated_witnesses"):
+        st.info("These statements were translated to English before comparison: "+", ".join(comparison["translated_witnesses"])+". Review each result against the original language statement.")
+    with st.expander("Original statements supplied for comparison"):
+        for witness, original in comparison.get("original_statements",{}).items():
+            st.markdown(f"**{witness} ({comparison.get('source_languages',{}).get(witness,'Unknown')})**")
+            st.write(original)
+    st.download_button("Download witness comparison (.json)",full_json(comparison),file_name="sakshya_witness_comparison.json",mime="application/json")
+    ct1,ct2,ct3,ct4=st.tabs(["Shared points","Differences","Timeline","Follow-up questions"])
+    with ct1:
+        for item in comparison.get("shared_points",[]):
+            st.markdown(f"**{item.get('point','')}** · {', '.join(item.get('witnesses',[]))}")
+            for q in item.get("source_quotes",[]): st.caption(f"> {q}")
+    with ct2:
+        for item in comparison.get("differences",[]):
+            with st.container(border=True):
+                st.markdown(f"**{item.get('topic','Difference')}**")
+                for account in item.get("accounts",[]):
+                    st.write(f"**{account.get('witness','Witness')}:** {account.get('account','')}")
+                    if account.get("source_quote"): st.caption(f"> {account['source_quote']}")
+                st.caption(item.get("why_review_needed","Requires human review"))
+    with ct3:
+        for item in comparison.get("timeline_comparison",[]):
+            st.markdown(f"**{item.get('event','Event')}** · {item.get('time_status','Unspecified')}")
+            for account in item.get("witness_accounts",[]): st.write("- "+str(account))
+    with ct4:
+        for item in comparison.get("unknowns_and_followups",[]):
+            st.write("- "+item.get("question", ""))
+            st.caption(item.get("reason", ""))
+
+st.divider()
+st.header("5. Legal reference assistant")
+st.write("Search a small curated index of statutory references. Results link to primary legal sources; this is a reference finder, not a legal opinion or offence-classification engine.")
+q1,q2=st.columns([3,1])
+with q1: legal_query=st.text_input("Search legal topics or sections",placeholder="e.g. FIR registration, hurt, wrongful restraint, IPC 323")
+with q2: legacy_act=st.selectbox("Legacy law",["None","IPC","CrPC"])
+if legal_query.strip():
+    results=search_references(legal_query)
+    if results:
+        for item in results:
+            with st.container(border=True):
+                st.markdown(f"**{item['act']} — Section {item['section']}: {item['title']}**")
+                st.write(item['summary'])
+                st.caption(item['note'])
+                st.markdown(f"[Open primary statute source]({item['url']})")
+    else: st.info("No matching entry in the current curated index. Do not infer that no relevant law exists.")
+if legacy_act in {"IPC","CrPC"}:
+    old_section=st.text_input(f"{legacy_act} section number",key="legacy_section")
+    if old_section.strip():
+        mapping=lookup_legacy_section(legacy_act,old_section)
+        if mapping: st.info(f"Reference mapping: {mapping['successor']}. {mapping['note']}")
+        else: st.warning("No mapping is included in this small index. Consult the full repeal/savings and comparative provisions; do not guess a successor section.")
+st.caption("Reference index is intentionally limited. Check the complete statute, amendments, commencement and transitional provisions with a qualified legal professional.")
 
 st.divider()
 st.caption("Sakshya AI • Prototype • No official police affiliation • Powered by Sarvam AI")
