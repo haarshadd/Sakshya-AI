@@ -1,5 +1,5 @@
 from __future__ import annotations
-import os, json, html
+import os, json, html , uuid
 from pathlib import Path
 import streamlit as st
 from dotenv import load_dotenv
@@ -99,7 +99,7 @@ if st.button("Analyze incident & draft FIR statement",type="primary",use_contain
         try:
             with st.spinner("Processing narrative with Sarvam. Extended languages may require translation before analysis…"):
                 report=analyze_incident(narrative,language,active_key)
-            report["source_language"]=LANGUAGES[language]
+                report["report_id"]=uuid.uuid4().hex[:8]
             report["selected_language"]=language
             st.session_state.report=report
             st.success("Analysis completed. Review every extracted detail against the original narrative.")
@@ -115,6 +115,13 @@ if report:
     else:
         st.success(f"Live Sarvam analysis • {report.get('selected_language','')} • {report.get('analysis_language','')}")
         if report.get("translation_used"): st.warning("This language was translated into English before LLM analysis. Translation may alter nuance; compare all details with the original account.")
+    grounding=report.get("grounding") or {}
+    if grounding.get("checked") and grounding.get("ungrounded"):
+        st.warning(f"{len(grounding['ungrounded'])} source excerpt(s) could not be found verbatim in the narrative and may be paraphrased or invented. Verify before relying on them.")
+    elif grounding.get("checked"):
+        st.caption("✓ All source excerpts were found verbatim in the narrative.")
+    elif grounding.get("reason"):
+        st.caption(grounding["reason"])
     st.markdown("**Original narrative**")
     st.write(report.get("original_narrative",""))
     st.markdown("**Neutral incident summary**")
@@ -155,7 +162,7 @@ if report:
             st.markdown("**Missing information**")
             for x in report.get("missing_information",[]): st.write("- "+str(x))
             st.markdown("**Neutral clarification questions**")
-            for i,x in enumerate(report.get("clarification_questions",[]),1): st.checkbox(str(x),key=f"clarify_{i}")
+            for i,x in enumerate(report.get("clarification_questions",[]),1): st.checkbox(str(x),key=f"clarify_{report.get('report_id','demo')}_{i}")
         with right:
             st.markdown("**Potential inconsistencies / ambiguities**")
             flags=report.get("potential_inconsistencies",[])
@@ -169,7 +176,7 @@ if report:
         st.markdown("**Legal review status:** Requires qualified legal review")
         for x in legal.get("potential_issues_for_review",[]): st.write("- "+str(x))
         st.markdown("**Draft first-information contents**")
-        contents=st.text_area("Editable draft",value=fir.get("first_information_contents") or report.get("original_narrative",""),height=220,key="fir_contents")
+        contents=st.text_area("Editable draft",value=fir.get("first_information_contents") or report.get("original_narrative",""),height=220,key=f"fir_contents_{report.get('report_id','demo')}")
         st.markdown("**Administrative fields — left blank unless supplied and verified**")
         f1,f2,f3=st.columns(3)
         with f1: district=st.text_input("District",value=fir.get("district") or "")

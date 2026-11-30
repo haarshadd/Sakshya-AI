@@ -26,7 +26,7 @@ def fir_text(data: dict) -> str:
            "This document is a draft for review. It does not establish that an FIR has been registered.",
            "Do not use as an official police record without verification and completion by authorized personnel.","",
            f"District: {val(f.get('district'))}",f"Police Station: {val(f.get('police_station'))}",
-           f"FIR Number: NOT ASSIGNED",f"Date/time reported: {val(f.get('date_time_reported'))}",
+           "FIR Number: NOT ASSIGNED",f"Date/time reported: {val(f.get('date_time_reported'))}",
            f"Occurrence date: {val(occ.get('date'))}",f"Occurrence time: {val(occ.get('time_period'))}",
            f"Place: {val(place.get('address'))}",f"Informant: {val(informant.get('name'))}",
            f"Informant contact: {val(informant.get('contact'))}",f"Victim details: {val(f.get('victim_details'))}","",
