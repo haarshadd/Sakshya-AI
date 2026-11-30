@@ -1,4 +1,21 @@
+# secrets
 .env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# environments & caches
+.venv/
+venv/
 __pycache__/
 *.pyc
-.streamlit/secrets.toml
+.pytest_cache/
+.ruff_cache/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+
+# eval outputs
+eval/results.json
