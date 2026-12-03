@@ -7,6 +7,8 @@ from services.sarvam import LANGUAGES, LLM_LANGUAGES, MODEL_ASR, MODEL_LLM, anal
 from services.legal_reference import search_references, lookup_legacy_section
 from services.legal_analysis import analyze_legal_elements
 from services.exports import incident_text, fir_text, full_json
+from services.evidence_register import item_review_flags, register_csv, register_json
+from services.grounding import check_excerpts
 
 ROOT=Path(__file__).parent
 load_dotenv(ROOT/".env")
@@ -34,10 +36,11 @@ if "narrative" not in st.session_state: st.session_state.narrative=""
 if "report" not in st.session_state: st.session_state.report=None
 if "witness_comparison" not in st.session_state: st.session_state.witness_comparison=None
 if "transcript_language" not in st.session_state: st.session_state.transcript_language=None
+if "scene_items" not in st.session_state: st.session_state.scene_items=[]
 if "pending_transcript" in st.session_state:
     st.session_state.narrative = st.session_state.pop("pending_transcript")
 
-st.markdown('<div class="hero"><h1>⚖️ Sakshya AI</h1><p>From spoken account to structured incident report and draft FIR statement.</p><p class="small-muted">Multilingual incident documentation • Sarvam AI • Human-reviewed outputs</p></div>',unsafe_allow_html=True)
+st.markdown('<div class="hero"><h1>⚖️ Sakshya AI</h1><p>Turn incident accounts into reviewable timelines, witness comparisons, and scene notes.</p><p class="small-muted">Multilingual investigation support • Source-linked facts • Human-reviewed outputs</p></div>',unsafe_allow_html=True)
 st.markdown('<div class="notice"><b>Responsible-use notice:</b> Sakshya AI organizes information supplied by the user. It does not verify allegations, determine guilt, assess credibility, decide whether an FIR must be registered, or replace legal advice or police authority. When live features are used, narratives and audio are transmitted to the Sarvam AI API for processing. This prototype does not save case records to an application database. Do not submit real sensitive case data.</div>',unsafe_allow_html=True)
 
 with st.sidebar:
@@ -97,7 +100,17 @@ if st.button("Analyze incident & draft FIR statement",type="primary",use_contain
         if narrative != scenario: st.error("Demo mode is limited to the built-in fictional scenario. Turn off Demo mode and configure a Sarvam key to analyze other narratives.")
         else:
             st.warning("Demo mode does not call Sarvam. Use live mode for an actual model-generated report.")
-            st.session_state.report={"incident_summary":"Fictional demo scenario loaded. No live AI analysis was performed.","reported_events":[],"people_mentioned":[],"locations_mentioned":[],"dates_and_times":[],"missing_information":["Exact date and time","Identity and contact details of people, if known","Exact location"],"clarification_questions":["What date did this occur?","Can you identify the exact location?","Did you personally observe what caused the rider to fall?"],"potential_inconsistencies":[],"translated_summary":"","legal_review":{"assessment":"Requires qualified legal review","potential_issues_for_review":[]},"draft_fir":{"first_information_contents":narrative},"original_narrative":narrative,"demo":True}
+            st.session_state.report={"incident_summary":"In this fictional account, the narrator reports seeing an argument near a college gate, then hearing a loud noise and noticing a delivery rider had fallen. The narrator says they did not see what caused the fall. Another person called for help; the narrator left after an ambulance arrived.",
+                "reported_events":[
+                    {"event_description":"The narrator reports seeing a person in a dark jacket arguing with a delivery rider.","date":None,"time":"Around 7:30 PM (yesterday evening, as reported)","location":"Near the main gate of a college in Pune","people_mentioned":["Person wearing a dark jacket","Delivery rider"],"source_excerpt":"I saw a person wearing a dark jacket arguing with a delivery rider.","source_excerpt_is_translation":False},
+                    {"event_description":"A few minutes later, the narrator heard a loud noise and noticed the rider had fallen. The narrator did not see what caused the fall.","date":None,"time":"A few minutes after the argument (as reported)","location":"Near the main gate of a college in Pune","people_mentioned":["Delivery rider"],"source_excerpt":"A few minutes later, I heard a loud noise and noticed that the rider had fallen. I did not see exactly what caused the fall.","source_excerpt_is_translation":False},
+                    {"event_description":"The narrator reports that another person called for help; an ambulance later arrived.","date":None,"time":None,"location":None,"people_mentioned":["Another person","Delivery rider"],"source_excerpt":"Another person standing nearby called for help. I left after the ambulance arrived.","source_excerpt_is_translation":False}],
+                "people_mentioned":["Person wearing a dark jacket","Delivery rider","Another person","Narrator"],"locations_mentioned":["Near the main gate of a college in Pune"],"dates_and_times":["Yesterday evening","Around 7:30 PM","A few minutes later"],
+                "missing_information":["Exact calendar date","Exact college and gate location","Whether the rider was injured and any confirmed condition","What caused the rider to fall (the narrator did not see this)","Identities or contact details of other people, if known"],
+                "clarification_questions":["Can you identify the exact college and gate?","What was the calendar date?","What did you personally observe after the rider fell?","Did you speak with the person who called for help?"],
+                "potential_inconsistencies":[],"translated_summary":"","incident_assessment":{"severity_level":"Undetermined","severity_basis":"The account says the rider fell but does not report an injury or current danger.","injury_status":"Not specified","immediate_danger":"Not specified","cognizable_status":"Not determined","fir_guidance":"Requires qualified legal review","potential_legal_issues":[]},
+                "legal_review":{"assessment":"Requires qualified legal review","potential_issues_for_review":[]},"draft_fir":{"first_information_contents":narrative},"original_narrative":narrative,"demo":True}
+            st.session_state.report["grounding"]=check_excerpts(st.session_state.report["reported_events"],narrative,False)
     elif not active_key: st.error("No Sarvam API key found. Add SARVAM_API_KEY to .env or enter it in the sidebar. No unrelated fallback report will be shown.")
     else:
         try:
@@ -209,7 +222,69 @@ if report:
         st.caption("Exports are drafts and should be checked against the original narrative before use.")
 
 st.divider()
-st.header("4. Multi-witness comparison")
+st.header("4. Scene documentation & evidence register")
+st.write("Record neutral observations about potential items and document custody handoffs. This is a working note-taking aid, not evidence authentication or a validated chain-of-custody system.")
+st.warning("Use only fictional or appropriately authorized information. Follow applicable scene safety, evidence handling, consent, and agency procedures; this tool does not guide collection or preservation. Records stay in this browser session and are lost when the session ends unless exported.")
+if demo and st.button("Load fictional scene item",disabled=any(x.get("item_id")=="DEMO-ITEM-01" for x in st.session_state.scene_items)):
+    st.session_state.scene_items.append({"item_id":"DEMO-ITEM-01","observed_at":"Fictional example — time not specified","description":"Fictional example: dark-colored object visible near the gate; identity and relevance not established.","found_location":"Fictional college gate area","documented_by":"Demo user","condition_notes":"Example only. No real item, image, or scene was examined.","packaging_or_seal_reference":"","storage_location":"","custody_events":[]})
+    st.rerun()
+with st.expander("Add a scene item", expanded=not st.session_state.scene_items):
+    with st.form("scene_item_form", clear_on_submit=True):
+        e1,e2=st.columns(2)
+        item_id=e1.text_input("Item / reference ID",placeholder="e.g. ITEM-01")
+        observed_at=e2.text_input("Observed date and time",placeholder="User-entered; include timezone if known")
+        description=st.text_area("Neutral description",placeholder="Describe only what is visible or reported. Avoid conclusions about source, ownership, or significance.")
+        e3,e4=st.columns(2)
+        found_location=e3.text_input("Observed location",placeholder="Specific location as documented")
+        documented_by=e4.text_input("Documented by",placeholder="Name or role, as appropriate")
+        condition_notes=st.text_area("Condition / context notes",placeholder="Visible condition, context, or uncertainty; distinguish observation from reported information.")
+        e5,e6=st.columns(2)
+        seal_ref=e5.text_input("Packaging / seal reference",placeholder="If applicable and recorded by authorized personnel")
+        storage=e6.text_input("Storage location reference",placeholder="If applicable")
+        add_item=st.form_submit_button("Add item to session register",type="primary")
+    if add_item:
+        if not item_id.strip() or any(x.get("item_id", "").casefold()==item_id.strip().casefold() for x in st.session_state.scene_items):
+            st.error("Enter a unique item / reference ID.")
+        else:
+            st.session_state.scene_items.append({"item_id":item_id.strip(),"observed_at":observed_at.strip(),
+                "description":description.strip(),"found_location":found_location.strip(),"documented_by":documented_by.strip(),
+                "condition_notes":condition_notes.strip(),"packaging_or_seal_reference":seal_ref.strip(),
+                "storage_location":storage.strip(),"custody_events":[]})
+            st.rerun()
+if st.session_state.scene_items:
+    st.caption(f"{len(st.session_state.scene_items)} item(s) in this session")
+    for ix,item in enumerate(st.session_state.scene_items):
+        with st.container(border=True):
+            st.markdown(f"**{item['item_id']}** · {item.get('description') or 'Description not entered'}")
+            st.write(f"Observed location: {item.get('found_location') or 'Not entered'} · Observed at: {item.get('observed_at') or 'Not entered'}")
+            flags=item_review_flags(item)
+            if flags: st.warning("Documentation fields to review: " + ", ".join(flags))
+            else: st.caption("Core documentation fields are filled. This does not verify the record or item.")
+            if item.get("condition_notes"): st.caption("Notes: " + item["condition_notes"])
+            st.caption(f"Documented by: {item.get('documented_by') or 'Not entered'} · Packaging/seal ref: {item.get('packaging_or_seal_reference') or 'Not entered'} · Storage ref: {item.get('storage_location') or 'Not entered'}")
+            with st.expander(f"Custody handoffs ({len(item.get('custody_events', []))})"):
+                for event in item.get("custody_events", []):
+                    st.write(f"{event.get('recorded_at') or 'Time not entered'} · {event.get('from_person') or 'Unknown'} → {event.get('to_person') or 'Unknown'} · {event.get('purpose') or 'Purpose not entered'}")
+                with st.form(f"custody_form_{ix}"):
+                    h1,h2=st.columns(2)
+                    from_person=h1.text_input("Handed over by",key=f"custody_from_{ix}")
+                    to_person=h2.text_input("Received by",key=f"custody_to_{ix}")
+                    recorded_at=st.text_input("Handoff date/time",key=f"custody_at_{ix}",placeholder="User-entered; include timezone if known")
+                    purpose=st.text_input("Purpose / destination",key=f"custody_purpose_{ix}")
+                    add_handoff=st.form_submit_button("Record handoff")
+                if add_handoff:
+                    item.setdefault("custody_events",[]).append({"event_id":f"{item['item_id']}-H{len(item.get('custody_events', []))+1}",
+                        "from_person":from_person.strip(),"to_person":to_person.strip(),"recorded_at":recorded_at.strip(),"purpose":purpose.strip()})
+                    st.rerun()
+    d1,d2=st.columns(2)
+    d1.download_button("Download register (.json)",register_json(st.session_state.scene_items),file_name="sakshya_scene_register_draft.json",mime="application/json",use_container_width=True)
+    d2.download_button("Download register (.csv)",register_csv(st.session_state.scene_items),file_name="sakshya_scene_register_draft.csv",mime="text/csv",use_container_width=True)
+    if st.button("Clear this session's scene register"):
+        st.session_state.scene_items=[]
+        st.rerun()
+
+st.divider()
+st.header("5. Multi-witness comparison")
 st.write("Compare separate accounts of the same incident. Sakshya identifies shared points, differences, timeline conflicts and neutral follow-up questions. It never ranks witness credibility.")
 with st.expander("Add witness statements", expanded=False):
     witness_texts={}
@@ -292,7 +367,7 @@ if comparison:
                 st.caption("Ask: " + ", ".join(item["ask_witnesses"]))
 
 st.divider()
-st.header("5. Legal reference & element review")
+st.header("6. Legal reference & element review")
 st.write("Search a curated, source-linked catalogue of BNS, BNSS and BSA references. The element review maps reported text to a checklist for human review; it does not decide that an offence occurred.")
 
 with st.expander("Element-based legal issue spotting", expanded=True):

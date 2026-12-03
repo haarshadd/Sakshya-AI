@@ -1,6 +1,39 @@
 # Sakshya AI — Multilingual Incident Documentation & Investigation Support Prototype
 
-A Streamlit prototype for organizing incident narratives, comparing multiple witness accounts, finding selected legal references, and drafting a first-information statement for authorized human review. It is not an official police system or legal decision-maker.
+A multilingual investigation-support prototype for turning incident accounts into reviewable documentation. Sakshya AI combines speech transcription, source-linked event extraction, multi-witness comparison, a curated Indian legal reference index, and a session-only scene item / custody register. It is a documentation aid, not an official police system, forensic tool, or legal decision-maker.
+
+
+**Problem:** Early incident information is often fragmented across spoken narratives, witness accounts, and scene notes. Language differences and uncertainty make it easy to lose context or accidentally overstate what is known.
+
+**Approach:** Preserve the original account, extract attributed facts with source excerpts, surface gaps as neutral questions, compare witness statements without ranking credibility, and let a human record scene observations and custody handoffs.
+
+**What makes this a useful AI engineering project:** It combines a multilingual API workflow with schema validation, quote-grounding checks, explicit translation disclosures, legal-date gates, retry handling, and a small reproducible evaluation harness. Model output remains visibly provisional; unsupported or official conclusions are blocked.
+
+**Current boundary:** Streamlit session state only. No accounts, database, access control, audit-grade custody log, forensic image analysis, or production security. Use fictional data for demos and do not present the tool as validated for operational casework.
+
+### How the code works
+
+- `app.py` owns the Streamlit interface, session state, validation messages, and workflow orchestration.
+- `services/sarvam.py` routes speech transcription, translation, incident extraction, and witness comparison to Sarvam; it normalizes model responses and enforces fixed safety fields.
+- `services/grounding.py` checks returned source excerpts against submitted text when the analysis language allows exact comparison. Translated excerpts are clearly marked and are not falsely described as verbatim originals.
+- `services/legal_reference.py` searches the local curated catalogue; `services/legal_analysis.py` gates and checks the limited element-review workflow.
+- `services/evidence_register.py` prepares the scene-note register's review flags and JSON/CSV exports. The register itself lives only in Streamlit session state.
+- `services/exports.py` builds the incident and draft first-information downloads. `eval/` contains small live-call runners; its starter data is not a representative model benchmark.
+
+**Sarvam credit plan:** Start with the no-cost fictional demo. Before any live benchmark, estimate the expected usage in the Sarvam dashboard, then use a small, fixed set of synthetic cases to compare the current model with one alternative. Save inputs, outputs, model names, and per-case review notes; spend the remaining credits only after that first comparison answers a concrete question. Do not send real case records to stretch a prototype evaluation.
+
+### Resume-ready description
+
+Built Sakshya AI, a multilingual incident-documentation prototype using Sarvam speech recognition, translation, and structured language models; implemented source-excerpt checks, uncertainty-preserving witness comparison, date-gated legal issue spotting, and a session-only scene evidence register with custody handoff exports.
+
+### Short demo flow
+
+1. Load the fictional Pune scenario, enable Demo mode, and run it to show the hand-authored sample timeline, source excerpts, and how uncertainty is preserved when the narrator did not see what caused a fall. This path makes no Sarvam call.
+2. Open the event timeline and review the original narrative beside the extracted events and source excerpts.
+3. Add two fictional witness statements to show shared observations and differences without a credibility score.
+4. Load the fictional scene item, add a custody handoff, then export the session register as JSON or CSV.
+5. Show the curated legal references and explain that the app does not decide guilt, legal classification, or FIR registration.
+
 
 ## Features
 - Typed incident narrative in 23 Sarvam-supported languages (22 Indian languages + English).
@@ -15,6 +48,8 @@ A Streamlit prototype for organizing incident narratives, comparing multiple wit
 - Element-based legal issue-spotting for selected BNS provisions: each statutory element is marked reported support / not stated / ambiguous / reported against / needs human verification, with source-excerpt checks and neutral follow-up questions.
 - Offence-date gate: BNS/BNSS element analysis is withheld for dates before 1 July 2024; no automatic IPC/CrPC-to-BNS/BNSS conversion is performed.
 - Editable draft first-information contents and TXT/JSON exports.
+- Session-only scene documentation register with neutral item descriptions, observed location/time, documentation gaps, custody handoff entries, and JSON/CSV export.
+- No forensic conclusions: the register records user-entered observations and does not authenticate items or establish an audit-grade chain of custody.
 - Explicit demo mode; API errors never silently substitute unrelated demo data.
 
 ## Important language coverage note
